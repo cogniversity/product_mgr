@@ -1,0 +1,15 @@
+{
+  "name": "product-execution-platform",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:web": "node ./apps/web/server.js",
+    "dev:api": "node ./apps/api/dist/main.js",
+    "build": "echo \"Wire to turborepo or nx in setup\"",
+    "test": "echo \"Run workspace tests\""
+  }
+}

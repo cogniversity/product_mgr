@@ -1,0 +1,226 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  PM
+  CONTRIBUTOR
+  LEADER
+}
+
+enum LifecycleStage {
+  DISCOVERY
+  DELIVERY
+  MAINTENANCE
+}
+
+enum ReleaseStatus {
+  PLANNED
+  IN_PROGRESS
+  RELEASED
+}
+
+enum WorkItemType {
+  EPIC
+  STORY
+  TASK
+}
+
+enum WorkStatus {
+  PLANNED
+  IN_PROGRESS
+  DONE
+}
+
+model User {
+  id              String            @id @default(cuid())
+  email           String            @unique
+  name            String
+  role            UserRole
+  capacityProfile CapacityProfile?
+  assignments     Assignment[]
+  productsOwned   Product[]         @relation("ProductOwner")
+  initiatives     Initiative[]      @relation("InitiativeOwner")
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+}
+
+model Product {
+  id            String       @id @default(cuid())
+  name          String
+  ownerId       String
+  lifecycle     LifecycleStage @default(DISCOVERY)
+  owner         User         @relation("ProductOwner", fields: [ownerId], references: [id])
+  initiatives   InitiativeProduct[]
+  releases      Release[]
+  demos         Demo[]
+  workItems     WorkItem[]
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+}
+
+model Initiative {
+  id            String              @id @default(cuid())
+  title         String
+  priority      Int                 @default(2)
+  ownerId       String
+  owner         User                @relation("InitiativeOwner", fields: [ownerId], references: [id])
+  products      InitiativeProduct[]
+  milestones    Milestone[]
+  releases      Release[]
+  demos         Demo[]
+  workItems     WorkItem[]
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+}
+
+model InitiativeProduct {
+  initiativeId String
+  productId    String
+  initiative   Initiative @relation(fields: [initiativeId], references: [id], onDelete: Cascade)
+  product      Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([initiativeId, productId])
+}
+
+model Release {
+  id               String         @id @default(cuid())
+  title            String
+  productId        String
+  initiativeId     String?
+  plannedDate      DateTime
+  forecastDate     DateTime
+  actualDate       DateTime?
+  status           ReleaseStatus  @default(PLANNED)
+  product          Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  initiative       Initiative?    @relation(fields: [initiativeId], references: [id], onDelete: SetNull)
+  milestones       Milestone[]
+  snapshots        ForecastSnapshot[]
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+}
+
+model Milestone {
+  id               String           @id @default(cuid())
+  title            String
+  initiativeId     String?
+  releaseId        String?
+  plannedDate      DateTime
+  forecastDate     DateTime
+  initiative       Initiative?      @relation(fields: [initiativeId], references: [id], onDelete: SetNull)
+  release          Release?         @relation(fields: [releaseId], references: [id], onDelete: SetNull)
+  snapshots        ForecastSnapshot[]
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+}
+
+model Demo {
+  id               String        @id @default(cuid())
+  title            String
+  targetDate       DateTime
+  productId        String?
+  initiativeId     String?
+  product          Product?      @relation(fields: [productId], references: [id], onDelete: SetNull)
+  initiative       Initiative?   @relation(fields: [initiativeId], references: [id], onDelete: SetNull)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+}
+
+model WorkItem {
+  id               String             @id @default(cuid())
+  title            String
+  type             WorkItemType
+  status           WorkStatus         @default(PLANNED)
+  priority         Int                @default(2)
+  estimateHours    Int
+  plannedStart     DateTime?
+  plannedEnd       DateTime?
+  forecastEnd      DateTime?
+  productId        String?
+  initiativeId     String?
+  parentId         String?
+  product          Product?           @relation(fields: [productId], references: [id], onDelete: SetNull)
+  initiative       Initiative?        @relation(fields: [initiativeId], references: [id], onDelete: SetNull)
+  parent           WorkItem?          @relation("WorkItemTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children         WorkItem[]         @relation("WorkItemTree")
+  dependenciesFrom Dependency[]       @relation("DependencySource")
+  dependenciesTo   Dependency[]       @relation("DependencyTarget")
+  assignments      Assignment[]
+  snapshots        ForecastSnapshot[]
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+}
+
+model Dependency {
+  id               String    @id @default(cuid())
+  fromWorkItemId   String
+  toWorkItemId     String
+  lagDays          Int       @default(0)
+  fromWorkItem     WorkItem  @relation("DependencySource", fields: [fromWorkItemId], references: [id], onDelete: Cascade)
+  toWorkItem       WorkItem  @relation("DependencyTarget", fields: [toWorkItemId], references: [id], onDelete: Cascade)
+}
+
+model CapacityProfile {
+  id               String      @id @default(cuid())
+  userId           String      @unique
+  hoursPerDay      Float       @default(8)
+  defaultAllocationPercent Int @default(100)
+  user             User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+}
+
+model Assignment {
+  id               String      @id @default(cuid())
+  userId           String
+  workItemId       String
+  allocationPercent Int
+  user             User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workItem         WorkItem    @relation(fields: [workItemId], references: [id], onDelete: Cascade)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+}
+
+model ForecastSnapshot {
+  id               String      @id @default(cuid())
+  entityType       String
+  entityId         String
+  baselineDate     DateTime?
+  forecastDate     DateTime
+  deltaDays        Int
+  confidence       String
+  releaseId        String?
+  milestoneId      String?
+  workItemId       String?
+  release          Release?    @relation(fields: [releaseId], references: [id], onDelete: SetNull)
+  milestone        Milestone?  @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  workItem         WorkItem?   @relation(fields: [workItemId], references: [id], onDelete: SetNull)
+  createdAt        DateTime    @default(now())
+}
+
+model PriorityChangeEvent {
+  id               String      @id @default(cuid())
+  changedByUserId  String
+  entityType       String
+  entityId         String
+  oldPriority      Int
+  newPriority      Int
+  reason           String?
+  createdAt        DateTime    @default(now())
+}
+
+model AuditEvent {
+  id               String      @id @default(cuid())
+  actorUserId      String?
+  action           String
+  entityType       String
+  entityId         String
+  metadata         Json?
+  createdAt        DateTime    @default(now())
+}
